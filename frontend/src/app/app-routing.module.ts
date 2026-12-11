@@ -1,5 +1,5 @@
 import { NgModule } from '@angular/core';
-import { mapToCanActivate, RouterModule, Routes } from '@angular/router';
+import { RouterModule, Routes } from '@angular/router';
 import { AccueilComponent } from './components/accueil/accueil.component';
 import { AideComponent } from './components/aide/aide.component';
 import { ContactsComponent } from './components/contacts/contacts.component';
@@ -9,15 +9,10 @@ import { MessitesComponent } from './components/mes-sites/mes-sites.component';
 import { QuestionnaireSimplifieComponent } from './components/site/questionnaire-simplifie/questionnaire-simplifie.component';
 import { SyntheseSiteComponent } from './components/site/synthese-site/synthese-site.component';
 import { AccessDeniedComponent } from './core/components/access-denied/access-denied.component';
-import { ForgotPasswordComponent } from './core/components/forgot-password/forgot-password.component';
-import { LoginComponent } from './core/components/login/login.component';
-import { LogoutComponent } from './core/components/logout/logout.component';
+import { AuthCallbackComponent } from './core/components/auth-callback/auth-callback.component';
 import { NavHomeComponent } from './core/components/nav-home/nav-home.component';
 import { NotFoundComponent } from './core/components/not-found/not-found.component';
-import { RnAuthGuardService } from './core/auth/auth-guard-rn.service';
-import { authGuard } from './core/auth/auth-guard.service';
-import { LazyDialog } from './core/auth/lazy-dialog-loader.service';
-import { LogoutLinkService } from './core/auth/logout-link.service';
+import { authGuard, loginRedirect, logoutLink, reserveGuard } from './core/auth/auth-guard.service';
 
 
 const routes: Routes = [
@@ -25,19 +20,21 @@ const routes: Routes = [
     path: '',
     component: NavHomeComponent,
     children: [
+      // /login et /logout ne s'activent jamais : leurs gardes redirigent vers
+      // Keycloak, puis vers l'accueil.
       {
-        path: 'logout', // Ici seulement pour angular, mais toujours redirigé dans le canActivate
-        component: LogoutComponent,
-        canActivate: mapToCanActivate([LogoutLinkService])
+        path: 'logout',
+        canActivate: [logoutLink],
+        children: []
       },
       {
         path: 'login',
-        component: LoginComponent,
-        canActivate: [LazyDialog]
+        canActivate: [loginRedirect],
+        children: []
       },
       {
-        path: 'mot-de-passe-oublie',
-        component: ForgotPasswordComponent
+        path: 'auth/callback',
+        component: AuthCallbackComponent
       },
       {
         path: '',
@@ -64,7 +61,7 @@ const routes: Routes = [
       {
         path: 'questionnaire-simplifie/:id_rn',
         component: QuestionnaireSimplifieComponent,
-        canActivate: mapToCanActivate([RnAuthGuardService])
+        canActivate: [reserveGuard]
       },
       {
         path: 'mes-sites',

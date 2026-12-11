@@ -7,7 +7,7 @@ import re
 from app import app, db
 from models import PatrimoineGeologiqueGestionnaire, Site, TInfosBaseSite, Nomenclature, BibNomenclatureType,Inpg, Site, CorSiteInpg, CorSiteSubstance, Stratotype, Parametres, Echelle, SFGeol, SuivisModifs
 from schemas import PatrimoineGeologiqueGestionnaireSchema, PerimetreProtectionSchema, TInfosBaseSiteSchema, SiteSchema, NomenclatureSchema, NomenclatureTypeSchema, SiteSchemaSimple, StratotypeSchema, ParametresSchema, SuivisModifsSchema
-from pypnusershub import routes as fnauth
+from auth import auth_requise, auth_requise_avec_rafraichissement, codes_reserves, est_admin, peut_editer, refus_edition
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload, load_only
 import datetime
@@ -72,17 +72,47 @@ def get_sites_in_bbox():
     schema = SiteSchemaSimple(only=('id_site','geom', 'nom','slug', 'sites_inpg','patrimoines_geologiques','creation_geol'),many=True)
     return schema.jsonify(sites)
 
+@bp.route('/me', methods=['GET'])
+@auth_requise_avec_rafraichissement
+def get_me():
+    """Utilisateur connecté et réserves qu'il peut modifier, lus dans son jeton.
+
+    Le frontend s'en sert pour afficher les boutons d'édition ; c'est ce module
+    qui interprète les groupes Keycloak, pour que la règle n'existe qu'à un
+    endroit.
+    """
+    admin = est_admin(g.claims)
+    reserves = sorted(codes_reserves(g.claims))
+    # Une fois par ouverture de session : de quoi comprendre un « Mes sites »
+    # vide sans décoder le jeton à la main.
+    current_app.logger.info(
+        "Droits de %s (id_role %s) : admin=%s, réserves=%s, groupes reçus=%s",
+        g.utilisateur.identifiant, g.utilisateur.id_role, admin, reserves, g.claims.get("groups"),
+    )
+    return jsonify({
+        "id_role": g.utilisateur.id_role,
+        "identifiant": g.utilisateur.identifiant,
+        "prenom_role": g.utilisateur.prenom_role,
+        "nom_role": g.utilisateur.nom_role,
+        "email": g.utilisateur.email,
+        "admin": admin,
+        "reserves": reserves,
+    })
+
 @bp.route('/sites-pour-admin', methods=['GET'])
+@auth_requise
 def get_sites_pour_admin():
-    # Récupérer les sites avec les champs souhaités
-    sites = (
+    # Les réserves que l'utilisateur peut modifier : toutes pour un
+    # administrateur, sinon celles de ses groupes /reserves/<code>.
+    requete = (
         Site.query
         .options(load_only(Site.id_site, Site.nom, Site.slug, Site.code))
         .filter(Site.perimetre_protection != True)
         .filter(Site.ancienne_reserve != True)
-        .order_by(Site.nom)
-        .all()
     )
+    if not est_admin(g.claims):
+        requete = requete.filter(Site.code.in_(codes_reserves(g.claims)))
+    sites = requete.order_by(Site.nom).all()
 
     # Instance du schéma pour sérialiser les objets modifications si besoin,
     # sinon on travaille directement avec le dump en dict.
@@ -90,6 +120,7 @@ def get_sites_pour_admin():
     for site in sites:
         modifications = (
             SuivisModifs.query
+            .options(joinedload(SuivisModifs.auteur))
             .filter(SuivisModifs.id_site == site.id_site)
             .order_by(SuivisModifs.date_update.desc())
             .limit(5)
@@ -171,18 +202,22 @@ def transform_modifications(modifications):
         formatted_modifications.append({
             "date_update": mod.get("date_update"),
             "user_update": mod.get("user_update"),
+            "auteur": mod.get("auteur"),
             "changements": changements
         })
 
     return formatted_modifications
 
 @bp.route('/t_infos_base_site/<slug>', methods=['PUT'])
+@auth_requise
 def update_t_infos_base_site(slug):
     try:
         data = request.get_json()
         site = Site.query.filter_by(slug=slug).first()
         if not site:
             return jsonify({'message': 'Site non trouvé'}), 404
+        if not peut_editer(g.claims, site.code):
+            return refus_edition(site.code)
 
         # Mise à jour des champs
         site.creation_geol = data.get('reserve_created_on_geological_basis')
@@ -214,7 +249,7 @@ def update_t_infos_base_site(slug):
         site.infos_base.geological_units = data.get('geologicalUnits', site.infos_base.geological_units)
         site.infos_base.geological_units_other = data.get('geologicalUnitsOtherText', site.infos_base.geological_units_other)
         site.infos_base.biblio = data.get('biblio', site.infos_base.biblio)
-        site.infos_base.user_update = data.get('user_update')
+        site.infos_base.user_update = g.utilisateur.id_role
         site.infos_base.date_update = datetime.datetime.now()
 
         if 'stratotypesLimite' in data or 'stratotypesEtage' in data:
@@ -352,8 +387,14 @@ def update_t_infos_base_site(slug):
         return response
 
 @bp.route('/invalid-inpg-from-site', methods=['PUT'])
+@auth_requise
 def update_inpg_site():
     data = request.get_json()
+    site = db.session.get(Site, data.get('siteId'))
+    if not site:
+        return jsonify({'message': 'Site non trouvé'}), 404
+    if not peut_editer(g.claims, site.code):
+        return refus_edition(site.code)
     print(data.get('reason'))
     try :
         inpg = db.session.query(CorSiteInpg).filter_by(inpg_id=data.get('inpgId'), site_id=data.get('siteId')).first()
@@ -378,8 +419,14 @@ def update_inpg_site():
         return response
 
 @bp.route('/revalid-inpg-from-site', methods=['PUT'])
+@auth_requise
 def update_inpg_site_site():
     data = request.get_json()
+    site = db.session.get(Site, data.get('siteId'))
+    if not site:
+        return jsonify({'message': 'Site non trouvé'}), 404
+    if not peut_editer(g.claims, site.code):
+        return refus_edition(site.code)
     print(data.get('reason'))
     try :
         inpg = db.session.query(CorSiteInpg).filter_by(inpg_id=data.get('inpgId'), site_id=data.get('siteId')).first()

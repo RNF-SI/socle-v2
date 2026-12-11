@@ -4,7 +4,7 @@ SOCLE 2 est la refonte de l'application de saisie de données géologiques des r
 
 ## Fonctionnalités
 
-- **Système d'authentification**: Connexion sécurisée rattachée à UsersHub, le gestionnaire d'utilisateurs de GeoNature
+- **Système d'authentification**: Connexion par le Keycloak du SI de RNF ; les droits sur les réserves viennent des groupes de l'utilisateur
 - **Centralisation**: Retrouvez les données de sources externes comme l'INPG
 - **Saisie**: Saisissez les données de votre réserve, dans un format simplifié et compréhensible pour les novices en géologie
 - **Exploration**: Consultez les données des différentes réserves 

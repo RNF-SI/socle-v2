@@ -139,10 +139,7 @@ export class SyntheseSiteComponent implements OnInit {
           : [];
 
         this.rnId = this.site.code;
-        this.authService.hasAccessToRn(this.rnId).subscribe(
-          access => this.hasAccessToRn = access, // Met à jour la variable
-          error => this.hasAccessToRn = false // En cas d'erreur, refuse l'accès      
-        );
+        this.hasAccessToRn = this.authService.peutEditer(this.rnId);
         setTimeout(() => (this.initMap(), this.addLayers(), this.zoomToExtent()), 1);
         // Les intérêts se lisent sur les sites INPG encore retenus et sur le
         // patrimoine ajouté à la main, jusqu'ici ignoré.

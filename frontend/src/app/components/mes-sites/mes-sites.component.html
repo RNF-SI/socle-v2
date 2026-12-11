@@ -67,7 +67,7 @@
               <span>
                 Dernière modification le
                 {{ site.modifications[0].date_update | date:"dd/MM/y 'à' HH'h'mm" }}
-                par <strong>{{ site.modifications[0].user_update }}</strong>
+                par <strong>{{ site.modifications[0].auteur }}</strong>
               </span>
             </div>
           </div>
@@ -89,7 +89,7 @@
           <h4>
             <mat-icon class="time-icon">access_time</mat-icon>
             Le {{ modif.date_update | date:"dd/MM/y 'à' HH'h'mm" }} par
-            <span class="user-name">{{ modif.user_update }}</span>
+            <span class="user-name">{{ modif.auteur }}</span>
           </h4>
           <div class="changements">
             <ul>

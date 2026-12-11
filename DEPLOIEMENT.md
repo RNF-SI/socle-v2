@@ -101,6 +101,56 @@ ZAMMAD_URL       ZAMMAD_TOKEN       ZAMMAD_GROUP       TURNSTILE_SECRET
 RADIS_API_URL    RADIS_API_KEY
 ```
 
+Le passage à Keycloak en ajoute quatre, sans lesquelles les routes d'écriture,
+« Mes sites » et `/me` répondent **503** :
+
+```
+KEYCLOAK_BASE_URL   KEYCLOAK_REALM   KEYCLOAK_APP_CLIENT_ID   KEYCLOAK_GROUPE_ADMIN
+KEYCLOAK_ADMIN_CLIENT_ID   KEYCLOAK_ADMIN_CLIENT_SECRET
+```
+
+Les deux dernières servent à rattacher un utilisateur à son id_role UsersHub à
+sa première connexion (voir plus bas). Sans elles, et sans mapper
+`legacy_id_role`, cette première connexion répond 503.
+
+`URL_USERSHUB`, `ID_APP`, `CODE_APPLICATION` et les `COOKIE_*` ne servent plus
+(c'étaient les réglages de pypnusershub).
+
+### Prérequis Keycloak (realm `si-rnf`)
+
+À vérifier avant la bascule, sans quoi personne ne peut modifier une fiche :
+
+- client public **`socle-spa`** : standard flow, PKCE S256, URI de retour
+  `https://<domaine de SOCLE>/auth/callback`, post-logout `https://<domaine>/`,
+  web origin `https://<domaine>` ;
+- **mapper « Group Membership »**, chemin complet, claim `groups` dans le jeton
+  d'accès. Sans lui, tout utilisateur reçoit 403 sur les modifications et le
+  journal porte « sans claim « groups » » ;
+- rôle client `access` attribué au groupe `/applications/socle`, avec le
+  « Client Access Guard » dans le browser flow, comme pour Ancrage ;
+- le groupe `/applications/socle/admin` pour les administrateurs, et les
+  groupes `/reserves/<code>` entretenus par la plateforme d'inscription ;
+- un client confidentiel **`socle-admin`**, compte de service seulement, avec
+  le rôle `realm-management` `view-users` : il lit l'attribut `legacy_id_role`
+  des comptes. Un mapper qui place `legacy_id_role` dans le jeton de
+  `socle-spa` le rend facultatif.
+
+### Auteurs des modifications : migration `e2a9c5d71b48`
+
+`user_update` (dans `t_infos_base_site` et `suivi_infos_base_site`) passe d'une
+chaîne « NOM Prénom (672) » à l'id_role seul, clé étrangère vers une nouvelle
+table `t_roles`. La migration la peuple des rôles déjà cités, puis convertit
+les colonnes ; une valeur qui ne se terminerait pas par `(<nombre>)` la fait
+échouer, sans rien modifier. Pour contrôler avant :
+
+```sql
+SELECT user_update FROM t_infos_base_site WHERE user_update !~ '\(\d+\)\s*$'
+UNION ALL
+SELECT user_update FROM suivi_infos_base_site WHERE user_update !~ '\(\d+\)\s*$';
+```
+
+Le `downgrade` restitue les chaînes d'origine.
+
 ## 5. Migrations
 
 ### Le point critique : Alembic joue tout dans une seule transaction
@@ -216,23 +266,22 @@ mode développement. Attendu : `200`.
 ## 7. Frontend
 
 `src/environments/environment.ts` et `environment.prod.ts` ne sont pas
-versionnés et doivent exister avant le build, avec les **huit** clés ci-dessous.
-Il en manquait deux au fichier de production hérité de la 1.0.0, et l'absence
-d'`apiPnUH` fait échouer la compilation sur trois erreurs TS2339 dans
-`AuthService`.
+versionnés et doivent exister avant le build. Depuis le passage à Keycloak,
+ils ne portent plus que **deux** clés ; les anciennes (`apiGeoNature`, `token`,
+`id_application`, `flask_server`, `apiPnUH`) peuvent être retirées. L'adresse,
+le realm et le client Keycloak sont dans `src/conf/app.config.ts`, versionné.
 
 ```ts
 export const environment = {
   production: true,
   apiUrl: '/api',                 // chemin relatif : Apache relaie /api/ vers le 5000
-  apiGeoNature: 'https://geonature.reserves-naturelles.org/api',
-  token: '…',                     // jeton des exports GeoNature /exports/api/3 et /4
-  id_application: 11,
-  turnstileSiteKey: '0x…',        // clé publique du widget déclaré pour le domaine de SOCLE
-  flask_server: '/api',
-  apiPnUH: ''                     // laisser vide : AuthService retombe sur apiGeoNature
+  turnstileSiteKey: '0x…'         // clé publique du widget déclaré pour le domaine de SOCLE
 };
 ```
+
+Le jeton Keycloak n'est ajouté qu'aux requêtes dont l'URL commence par
+`apiUrl` : une valeur qui ne correspond pas aux appels réels fait répondre 401
+à toutes les routes protégées.
 
 `apiUrl` en chemin relatif plutôt qu'en URL absolue : le frontend et l'API sont
 servis par le même hôte, et cela évite toute question de protocole.
@@ -266,8 +315,9 @@ l'ancien `index.html` en cache réclame des fichiers qui n'existent plus.
 
 1. la carte d'accueil affiche les réserves ;
 2. une fiche s'ouvre, et le rafraîchissement sur son URL fonctionne ;
-3. la connexion aboutit et « Mes sites » liste les réserves de l'utilisateur
-   (chemin qui dépend de `token` et `apiGeoNature`) ;
+3. la connexion passe par Keycloak et revient sur SOCLE, et « Mes sites » liste
+   les réserves des groupes `/reserves/<code>` de l'utilisateur — toutes pour un
+   membre de `/applications/socle/admin` ;
 4. le questionnaire simplifié s'enregistre ;
 5. l'export PDF d'une fiche aboutit ;
 6. le formulaire de contact crée un ticket Zammad.

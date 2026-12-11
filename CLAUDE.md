@@ -15,14 +15,11 @@ Trois éléments ne sont pas versionnés et doivent exister :
    cd frontend && nvm use
    ```
 2. **`backend/config.py`** — copier `backend/config_sample.py` et renseigner la base, UsersHub et le mail.
-3. **`frontend/src/environments/environment.ts` et `environment.prod.ts`** — gitignorés, absents du dépôt, mais importés par les services de l'application **et du sous-module**. Les cinq clés effectivement lues dans le code sont :
-   - `apiUrl` — backend SOCLE, à aligner sur `API_ENDPOINT` (par défaut `http://127.0.0.1:5068`) ;
-   - `apiGeoNature` — instance GeoNature distante, utilisée pour le login et les droits ;
-   - `token` — jeton des exports GeoNature (voir ci-dessous), passé en query string ;
-   - `id_application` — id SOCLE côté UsersHub (11) ;
-   - `captcha_key` — reCAPTCHA du formulaire de contact.
+3. **`frontend/src/environments/environment.ts` et `environment.prod.ts`** — gitignorés, absents du dépôt, mais importés par les services. Deux clés seulement y sont lues :
+   - `apiUrl` — backend SOCLE, à aligner sur `API_ENDPOINT` (par défaut `http://127.0.0.1:5068`). **L'intercepteur n'ajoute le jeton Keycloak qu'aux requêtes qui commencent par cette adresse** : un `apiUrl` qui ne correspond pas à l'URL réellement appelée fait répondre 401 à toutes les routes protégées ;
+   - `turnstileSiteKey` — clé publique Cloudflare Turnstile du formulaire de contact.
 
-   Un fichier d'environnement incomplet casse l'authentification sans erreur de compilation : vérifier ces cinq clés avant de diagnostiquer un bug de connexion.
+   Les anciennes clés `apiGeoNature`, `token`, `id_application`, `apiPnUH` et `flask_server` ne servent plus depuis le passage à Keycloak.
 
 Le schéma métier est décrit par les migrations Alembic de `backend/migrations`, désormais versionnées. Une installation neuve se monte ainsi :
 
@@ -70,9 +67,7 @@ Il n'y a ni linter ni test backend configuré. Les `.spec.ts` du frontend sont l
 
 `app.py` crée `app`, `db`, `ma`, `mail` au niveau module ; `models.py`, `schemas.py` et `routes.py` importent ces objets depuis `app`. Conséquence : les imports sont circulaires par conception et l'ordre dans `app.py` compte (blueprints enregistrés après la création des extensions). Pas de blueprint par domaine : toutes les routes métier vivent dans `routes.py` sous un unique `bp`.
 
-`app.py` enregistre le blueprint **pypnusershub** `/auth`, mais le frontend ne s'en sert pas : il s'authentifie directement contre `environment.apiGeoNature` (voir plus bas). Ce blueprint est donc monté sans être appelé par l'application — ne pas en déduire que le login passe par ce backend. pypnusershub 3 a supprimé `routes_register` : il n'y a plus de `/pypn/register`.
-
-Corollaire important : **aucune route de `routes.py` n'est protégée**, ni par décorateur ni par vérification de `current_user`, y compris les `PUT` de mise à jour. Tout le contrôle d'accès est côté Angular. Une route sensible ajoutée ici est ouverte par défaut.
+Les routes d'écriture sont protégées par `@auth_requise` (`auth.py`, voir « Authentification et droits ») et vérifient le droit sur la réserve avec `peut_editer(g.claims, site.code)`. **Une route ajoutée sans ce décorateur est ouverte** : rien ne protège le blueprint dans son ensemble, et les routes de lecture restent publiques à dessein. Le blueprint `/auth` de pypnusershub n'est plus monté ; le paquet reste dans `requirements.txt` sans être importé.
 
 Sérialisation : Marshmallow (`schemas.py`) avec `SQLAlchemyAutoSchema`. Les géométries ne sont jamais exposées en WKB : chaque schéma concerné définit une `fields.Method` qui convertit via `geoalchemy2.shape.to_shape` + `shapely.geometry.mapping` pour produire du GeoJSON. Les schémas sont souvent instanciés avec `only=(...)` pour limiter la charge ; les routes de liste y associent `load_only` / `joinedload` (voir `/sites-simple-centroides`) — garder ce couple schéma/requête cohérent lors d'un ajout de champ.
 
@@ -95,8 +90,8 @@ Sérialisation : Marshmallow (`schemas.py`) avec `SQLAlchemyAutoSchema`. Les gé
 `app.module.ts` déclare tout (pas de lazy loading). Les composants du projet portent `standalone: false` explicitement : en Angular 19 le défaut est l'inverse, et sans ce drapeau le NgModule refuse de les déclarer (NG6008). Les composants du sous-module, eux, sont standalone et sont importés dans le NgModule. Toutes les routes sont enfants de `NavHomeComponent`, qui vient du sous-module `home-rnf`.
 
 Deux sources de configuration coexistent :
-- `src/environments/*.ts` (gitignoré) — les cinq clés listées plus haut, utilisées par les services de l'app et du sous-module.
-- `src/conf/app.config.ts` (versionné) pour le paramétrage de la coquille `home-rnf` : titres, menu, recherche, `API_ENDPOINT`, `ID_APPLICATION_GEONATURE`. Les deux dupliquent l'endpoint API et l'id d'application : les tenir synchronisés.
+- `src/environments/*.ts` (gitignoré) — `apiUrl` et `turnstileSiteKey`.
+- `src/conf/app.config.ts` (versionné) pour le paramétrage de la coquille `home-rnf` : titres, menu, recherche, `API_ENDPOINT`, et l'adresse, le realm et le client Keycloak. Les deux dupliquent l'endpoint API : les tenir synchronisés.
 
 ### `src/app/core` — l'ancien socle `home-rnf`
 
@@ -104,7 +99,7 @@ Deux sources de configuration coexistent :
 
 **Le sous-module a été supprimé, ne pas le remettre.** Ses branches avaient divergé en parallèle depuis plus d'un an — `angular-19` et `keycloak` ne partagent aucun commit — si bien qu'il ne jouait plus son rôle de base commune tout en bloquant les montées de version d'Angular. Seul ce que SOCLE utilise a été repris ; `mail.service`, le formulaire de contact du socle, `loading-spinner`, `input-error` et `redirect.service` ont été abandonnés.
 
-L'authentification est isolée dans `core/auth/` : c'est la seule partie qu'il faudra re-synchroniser si RNF bascule sur Keycloak, travail qui existe en amont sur la branche `keycloak`, bâtie sur la ligne Angular 15.
+L'authentification est isolée dans `core/auth/` ; elle est passée à Keycloak sur le modèle d'Ancrage (voir plus bas), et non depuis la branche `keycloak` du sous-module, bâtie sur Angular 15.
 
 `src/conf/app.config.ts` reste le paramétrage de cette coquille : titres, menu, recherche, `displayFooter`, `displayPartners`.
 
@@ -155,17 +150,35 @@ L'article porte `sender: Customer`, qui l'attribue au demandeur et non à l'agen
 
 **Les clés Turnstile sont liées à des noms d'hôte.** Une clé d'un autre site renvoie l'erreur `110200` (domaine non autorisé) et le widget ne s'affiche pas. En développement, `environment.ts` utilise la paire de test Cloudflare (`1x00000000000000000000AA` côté client, `1x0000000000000000000000000000000AA` côté serveur), qui accepte tout. La production exige un widget Turnstile déclaré pour le domaine de SOCLE.
 
-### Authentification et droits (entièrement côté client)
+### Authentification et droits — Keycloak
 
-`AuthService` poste sur `${environment.apiGeoNature}/auth/login` avec `AppConfig.ID_APPLICATION_GEONATURE`, puis stocke dans le **localStorage** : `current_user`, `tk_id_token`, `expires_at` et `rnsUser` (la liste des réserves rattachées à l'utilisateur, obtenue de l'export GeoNature `/exports/api/3`). Les droits viennent de `/exports/api/4` ; ces deux exports exigent `environment.token`.
+Repris d'Ancrage (`~/dev/ancrage`, `backend/auth.py` et `frontend/src/app/core/auth/`).
 
-À connaître avant de toucher à l'auth :
-- `authenticated` ne teste que la présence de `current_user` — `expires_at` n'est jamais vérifié côté client ;
-- `logout()` ne supprime que `current_user` et laisse `tk_id_token`, `expires_at` et `rnsUser` en place ;
-- le login est une **boîte de dialogue Material**, pas une page : `AuthGuardService` l'ouvre et attend sa fermeture, et la route `/login` est gardée par `LazyDialogLoader` qui renvoie toujours `false` (la route n'est jamais activée, seul le dialogue s'ouvre) ;
-- autorisation sur une réserve (`RnAuthGuardService`, `hasAccessToRn`) : accès accordé si `id_droit_max === 6` (droit global) **ou** si le `rn_id` figure dans `rnsUser`. Toute erreur réseau sur l'appel des droits refuse l'accès et redirige vers `/non-autorise`.
+**Frontend** (`core/auth/`) : client public `socle-spa` du realm `si-rnf`, en Authorization Code + PKCE. Les gardes appellent `beginKeycloakLogin()`, qui redirige vers Keycloak ; `AuthCallbackComponent` (`/auth/callback`) vérifie le `state`, échange le code contre les jetons (stockés en `localStorage`) puis appelle **`GET /me`**. `apiTokenInterceptor` ajoute le jeton aux seules requêtes vers `environment.apiUrl` et le rafraîchit au besoin — ne pas poser `Authorization` dans les services, ni vers Keycloak (l'en-tête casse l'échange du code). `/login` et `/logout` ne s'activent jamais : leurs gardes redirigent. Il n'y a plus de boîte de dialogue de connexion ni de page « mot de passe oublié » : tout se passe sur Keycloak.
 
-Le paramètre de route `questionnaire-simplifie/:id_rn` est le `rn_id` GeoNature, qui correspond à la colonne `code` de `site` côté backend — d'où la route `/site/id_local/<id_local>` qui filtre sur `Site.code`. C'est le seul endroit où un site n'est pas adressé par son `slug`.
+**Droits** : ils viennent des groupes Keycloak du jeton, émis dans le claim `groups` :
+- `/reserves/<code>` (et ses sous-groupes comme `/reserves/<code>/referent`) donne le droit de modifier la réserve dont `site.code` vaut `<code>`. Ces groupes sont entretenus par la plateforme d'inscription (`~/dev/inscription`) ;
+- `KEYCLOAK_GROUPE_ADMIN` (`/applications/socle/admin`) donne le droit sur toutes les réserves — c'est l'ancien `id_droit_max === 6`.
+
+**C'est le backend qui interprète les groupes** (`codes_reserves`, `est_admin`, `peut_editer` dans `auth.py`). `/me` renvoie `{identifiant, prenom_role, nom_role, email, admin, reserves}` ; le frontend s'en sert pour l'affichage (`AuthService.peutEditer(code)`, `reserveGuard`) sans refaire la règle. `/me` est rappelé une fois par chargement (`restoreSession()`, déclenché par `nav-home`), pour suivre un changement de groupes.
+
+**Ce que Keycloak doit fournir** :
+- le client `socle-spa` : public, standard flow, PKCE S256, URI de retour `<origine>/auth/callback` (production, et en développement `http://localhost:4200` comme `http://127.0.0.1:4200` : l'URI envoyée suit l'origine de l'onglet), post-logout `<origine>/` ;
+- **un mapper « Group Membership » avec le chemin complet**, sur le client ou un scope par défaut. Sans lui, le jeton n'a pas de claim `groups`, personne n'a de droit, et `auth.py` journalise un avertissement « sans claim groups » — premier endroit à regarder devant un 403 inattendu ;
+- le rôle client `access`, attribué par role mapping au groupe `/applications/socle`, et le « Client Access Guard » dans le browser flow, comme pour Ancrage : l'accès à l'application est filtré par Keycloak, pas par SOCLE.
+
+**Backend** (`auth.py`) : validation locale du jeton par JWKS mis en cache (PyJWT), audience vérifiée à la main sur `aud` ou `azp` = `KEYCLOAK_APP_CLIENT_ID`. Configuration manquante → 503, jamais une route ouverte.
+
+**Utilisateurs locaux (`t_roles`)** : `user_update`, dans `t_infos_base_site` comme dans `suivi_infos_base_site`, est un `id_role` et une clé étrangère vers `t_roles` — c'était une chaîne « NOM Prénom (672) » écrite par le frontend, convertie par la migration `e2a9c5d71b48`, qui a aussi peuplé `t_roles` des 80 rôles cités (nom entier dans `nom_role`, `uuid_role` vide). Les API exposent `user_update` (l'id) et `auteur` (« NOM Prénom », `Role.nom_complet`) ; le frontend affiche `auteur`. L'auteur est posé par le serveur (`g.utilisateur.id_role`), jamais lu dans la requête.
+- `@auth_requise` provisionne l'utilisateur (`provisionner`) et l'expose en `g.utilisateur` ; `/me` (`auth_requise_avec_rafraichissement`) remet à jour nom, prénom et adresse depuis le jeton.
+- **L'identité stable est `uuid_role`, le `sub` Keycloak.** À la première requête d'un `sub` inconnu, l'attribut `legacy_id_role` (id UsersHub, posé par la plateforme d'inscription) rattache le compte à sa ligne existante — typiquement une ligne reprise des anciennes signatures. Il est lu dans le jeton si un mapper l'y met, sinon par l'Admin API avec le compte de service `KEYCLOAK_ADMIN_CLIENT_ID`.
+- Un compte sans `legacy_id_role` reçoit un id de `t_roles_id_role_seq`, qui part de 1 000 000 pour ne jamais rencontrer un id UsersHub.
+- **Admin API injoignable à une première connexion → 503, volontairement** : créer une seconde ligne pour un utilisateur hérité scinderait ses modifications, sans fusion automatique possible ensuite.
+- Le nom de colonne `user_update` a été gardé parce que le trigger `log_t_infos_base_site_update` (qui n'est dans aucune migration, comme `update_completion`) le recopie vers `suivi_infos_base_site` et l'exclut du diff. Renommer la colonne casserait l'historique.
+
+`/sites-pour-admin` (« Mes sites ») est protégée et filtrée côté serveur : elle ne renvoie que les réserves que l'utilisateur peut modifier.
+
+Le paramètre de route `questionnaire-simplifie/:id_rn` est le code de la réserve (`RNN41`…), c'est-à-dire la colonne `code` de `site`, et le `<code>` des groupes `/reserves/<code>` — d'où la route `/site/id_local/<id_local>` qui filtre sur `Site.code`. C'est le seul endroit où un site n'est pas adressé par son `slug`.
 
 Les composants métier sont gros et autonomes (`questionnaire-simplifie` ~860 lignes, `synthese-site` ~600, `accueil` ~540) ; les services (`sites`, `nomenclatures`, `parametres`, `contact`) ne sont que des wrappers HTTP sans cache ni state. La logique d'affichage, de carte et de formulaire vit dans les composants.
 
