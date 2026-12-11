@@ -164,7 +164,7 @@ Repris d'Ancrage (`~/dev/ancrage`, `backend/auth.py` et `frontend/src/app/core/a
 
 **Ce que Keycloak doit fournir** :
 - le client `socle-spa` : public, standard flow, PKCE S256, URI de retour `<origine>/auth/callback` (production, et en développement `http://localhost:4200` comme `http://127.0.0.1:4200` : l'URI envoyée suit l'origine de l'onglet), post-logout `<origine>/` ;
-- **un mapper « Group Membership » avec le chemin complet**, sur le client ou un scope par défaut. Sans lui, le jeton n'a pas de claim `groups`, personne n'a de droit, et `auth.py` journalise un avertissement « sans claim groups » — premier endroit à regarder devant un 403 inattendu ;
+- **un mapper « Group Membership » avec le chemin complet**, sur le client ou un scope par défaut. Sans lui, le jeton n'a pas de claim `groups`, personne n'a de droit, et `auth.py` journalise un avertissement « sans claim groups » — premier endroit à regarder devant un 403 inattendu. **Renseigner « Token Claim Name » = `groups`** : le champ « Name » n'est que le nom du mapper dans la console, et un « Token Claim Name » vide n'émet aucun claim, sans erreur nulle part (constaté à la mise en place). `/me` journalise à chaque ouverture de session les groupes reçus et les droits qui en découlent ;
 - le rôle client `access`, attribué par role mapping au groupe `/applications/socle`, et le « Client Access Guard » dans le browser flow, comme pour Ancrage : l'accès à l'application est filtré par Keycloak, pas par SOCLE.
 
 **Backend** (`auth.py`) : validation locale du jeton par JWKS mis en cache (PyJWT), audience vérifiée à la main sur `aud` ou `azp` = `KEYCLOAK_APP_CLIENT_ID`. Configuration manquante → 503, jamais une route ouverte.

@@ -123,9 +123,13 @@ sa première connexion (voir plus bas). Sans elles, et sans mapper
 - client public **`socle-spa`** : standard flow, PKCE S256, URI de retour
   `https://<domaine de SOCLE>/auth/callback`, post-logout `https://<domaine>/`,
   web origin `https://<domaine>` ;
-- **mapper « Group Membership »**, chemin complet, claim `groups` dans le jeton
-  d'accès. Sans lui, tout utilisateur reçoit 403 sur les modifications et le
-  journal porte « sans claim « groups » » ;
+- **mapper « Group Membership »**, chemin complet, ajouté au jeton d'accès,
+  avec **« Token Claim Name » = `groups`**. Ce champ est distinct du « Name »
+  du mapper et, laissé vide, n'émet aucun claim sans le moindre message
+  d'erreur. Sans claim `groups`, « Mes sites » est vide, toute modification
+  reçoit 403, et le journal porte « sans claim « groups » ». La ligne
+  « Droits de … : groupes reçus=… », écrite par `/me` à chaque connexion,
+  montre ce que le jeton contient réellement ;
 - rôle client `access` attribué au groupe `/applications/socle`, avec le
   « Client Access Guard » dans le browser flow, comme pour Ancrage ;
 - le groupe `/applications/socle/admin` pour les administrateurs, et les
