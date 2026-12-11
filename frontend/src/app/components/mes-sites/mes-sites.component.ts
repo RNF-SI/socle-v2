@@ -3,9 +3,7 @@ import { MatDatepickerInputEvent } from '@angular/material/datepicker';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatTableDataSource } from '@angular/material/table';
 import { Router } from '@angular/router';
-import { AuthService } from 'src/app/core/auth/auth-service.service';
 import { SitesService } from 'src/app/services/sites.service';
-import { environment } from 'src/environments/environment';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { normaliserTexte } from '../../core/shared/normaliser';
 import { Site } from '../../models/site.model';
@@ -39,8 +37,7 @@ export class MessitesComponent implements OnInit, OnDestroy {
 
   constructor(
     private router: Router,
-    private sitesService: SitesService,
-    private authService: AuthService
+    private sitesService: SitesService
   ) { }
 
   ngOnInit(): void {
@@ -53,46 +50,17 @@ export class MessitesComponent implements OnInit, OnDestroy {
         this.applyFilters();
       });
 
-    const currentUser = this.authService.getCurrentUser();
-
-    if (!currentUser) {
-      console.error('No current user found');
-      return;
-    }
-
-    // Vérifier les droits d'accès
-    this.authService.getRulesByUserAndApplication(currentUser.id_role, environment.id_application).subscribe(
-      result => {
-        const hasGlobalAccess = result.items[0]?.id_droit_max === 6;
-
-        // Charger les sites en fonction des droits
-        this.sitesService.getSitesPourAdmin().subscribe(
-          sites => {
-            if (hasGlobalAccess) {
-              // Si l'utilisateur a un accès global, charger tous les sites
-              this.espaces = sites;
-            } else {
-              // Sinon, filtrer les sites par getRnsUser
-              const userRns = this.authService.getRnsUser();
-              const rnIds = userRns.map((rn: { rn_id: string }) => rn.rn_id); // Extraire les rn_id
-              this.espaces = sites.filter((site: { code: string }) => rnIds.includes(site.code));
-            }
-
-            // Appliquer un filtre supplémentaire si nécessaire
-            this.filteredEspaces = this.espaces
-
-
-
-            this.dataSource.data = this.filteredEspaces;
-            this.dataSource.paginator = this.paginator;
-          },
-          error => {
-            console.error('Error fetching sites', error);
-          }
-        );
+    // L'API ne renvoie que les réserves que l'utilisateur peut modifier :
+    // toutes pour un administrateur, sinon celles de ses groupes Keycloak.
+    this.sitesService.getSitesPourAdmin().subscribe(
+      sites => {
+        this.espaces = sites;
+        this.filteredEspaces = this.espaces;
+        this.dataSource.data = this.filteredEspaces;
+        this.dataSource.paginator = this.paginator;
       },
       error => {
-        console.error('Error fetching user rules', error);
+        console.error('Error fetching sites', error);
       }
     );
   }

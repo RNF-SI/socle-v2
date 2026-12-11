@@ -80,7 +80,10 @@ export interface Infos_base {
   reserve_has_geological_site_for_visitors: boolean | null;
   nb_sites_for_visitors: number;
   offers_geodiversity_activities: boolean | null;
-  user_update: string;
+  /** id_role de l'auteur de la dernière modification (`t_roles`). */
+  user_update: number | null;
+  /** Son nom, « NOM Prénom », à afficher. */
+  auteur: string | null;
   date_update: Date;
   biblio: Text;
 }
@@ -101,6 +104,7 @@ export interface Sfgeol {
 
 export interface Modifications {
   changements: string[];
-  user_update: string;
+  user_update: number | null;
+  auteur: string | null;
   date_update: Date;
 }

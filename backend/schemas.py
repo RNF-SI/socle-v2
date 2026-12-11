@@ -113,10 +113,17 @@ class SiteSchemaSimple(ma.SQLAlchemyAutoSchema):
         # Sérialiser avec CorSiteInpgSchema
         return CorSiteInpgSchema(only=("active","inpg.id_metier","inpg.lb_site", "inpg.niveau_de_diffusion"),many=True).dump(sorted_sites)
 
+def _auteur(obj):
+    """Libellé de l'auteur d'une modification : `user_update` n'est qu'un id_role."""
+    return obj.auteur.nom_complet if obj.auteur else None
+
+
 class TInfosBaseSiteSchema(ma.SQLAlchemyAutoSchema):
+    auteur = fields.Function(_auteur)
 
     class Meta:
         model = TInfosBaseSite
+        include_fk = True
 
 class InpgSchema(ma.SQLAlchemyAutoSchema):
     geom = fields.Method('wkt_to_geojson')
@@ -189,5 +196,8 @@ class SFGeolSchema(ma.SQLAlchemyAutoSchema) :
         model = SFGeol
 
 class SuivisModifsSchema(ma.SQLAlchemyAutoSchema) :
+    auteur = fields.Function(_auteur)
+
     class Meta :
         model = SuivisModifs
+        include_fk = True

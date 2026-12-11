@@ -64,6 +64,10 @@ export class NavHomeComponent implements OnInit,AfterViewInit,OnDestroy {
   private resizeHandler?: () => void;
 
   ngOnInit(): void {
+    // Rafraîchit le jeton et recharge l'utilisateur depuis /me une fois par
+    // chargement : ses groupes Keycloak ont pu changer depuis la dernière visite.
+    this._authService.restoreSession().subscribe();
+
     // Écoute les changements de route
     this.routerSub = this.router.events
       .pipe(filter(event => event instanceof NavigationEnd))
@@ -194,8 +198,10 @@ export class NavHomeComponent implements OnInit,AfterViewInit,OnDestroy {
     });
   }
 
+  // Connecté dès que l'utilisateur est chargé : avant, le jeton peut exister
+  // sans que /me ait répondu, et le menu n'aurait pas de nom à afficher.
   public get signedIn(): boolean {
-    return this._authService.authenticated || false;
+    return this.user !== null;
   }
 
   public get user(): null | User {

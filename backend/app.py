@@ -11,18 +11,11 @@ from importlib import import_module
 
 from config import Config
 
-import flask_login
-from flask_login import current_user
-
-from pypnusershub.login_manager import login_manager
-
 from flask_mail import Mail
 
 app = Flask(__name__)
 app.config.from_object(Config)
 cors = CORS(app)
-
-login_manager.init_app(app)
 
 CORS(app, supports_credentials=True)
 
@@ -33,13 +26,8 @@ migrate = Migrate(app, db)
 
 mail = Mail(app)
 
-# blueprint relié au module usershub-authentification
-# pypnusershub 3 a supprimé routes_register : il n'y a plus de blueprint
-# d'inscription à monter sous /pypn/register.
-from pypnusershub.routes import routes
-app.register_blueprint(routes, url_prefix='/auth')
- 
-
+# L'authentification passe par Keycloak : les jetons sont validés par
+# `auth.py`, il n'y a plus de blueprint /auth de pypnusershub.
 import routes
 app.register_blueprint(routes.bp)
 

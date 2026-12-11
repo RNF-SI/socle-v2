@@ -3,11 +3,39 @@ from app import db
 from geoalchemy2 import Geometry
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 
 # db = SQLAlchemy()
- 
+
+
+class Role(db.Model):
+    """Utilisateur ayant modifié une fiche, recopié depuis Keycloak.
+
+    `id_role` est l'identifiant UsersHub hérité (attribut Keycloak
+    `legacy_id_role`), ou un numéro ≥ 1 000 000 tiré de `t_roles_id_role_seq`
+    pour un compte créé directement dans Keycloak. `uuid_role` est le `sub`
+    Keycloak : vide pour un rôle repris des anciennes modifications tant que
+    son titulaire ne s'est pas connecté. Voir `auth.provisionner`.
+    """
+    __tablename__ = 't_roles'
+
+    id_role = db.Column(db.Integer, primary_key=True,
+                        server_default=db.text("nextval('t_roles_id_role_seq')"))
+    uuid_role = db.Column(UUID(as_uuid=False), unique=True)
+    identifiant = db.Column(db.String)
+    prenom_role = db.Column(db.String)
+    nom_role = db.Column(db.String)
+    email = db.Column(db.String)
+    date_insert = db.Column(db.DateTime)
+    date_update = db.Column(db.DateTime)
+
+    @property
+    def nom_complet(self):
+        """« NOM Prénom », dans l'ordre des anciennes signatures."""
+        return " ".join(p for p in (self.nom_role, self.prenom_role) if p) or self.identifiant
+
+
 class TInfosBaseSite(db.Model):
     __tablename__ = 't_infos_base_site'
     
@@ -39,9 +67,11 @@ class TInfosBaseSite(db.Model):
     site_for_visitors_free_access = db.Column(db.Boolean)
     offers_geodiversity_activities = db.Column(db.Boolean)
     biblio = db.Column(db.Text)
-    user_update = db.Column(db.String) # référence l'utilisateur de UsersHub qui a fait la modif
+    user_update = db.Column(db.Integer, db.ForeignKey('t_roles.id_role', name='fk_t_infos_base_site_user_update'))
     date_update = db.Column(db.DateTime)
     completion = db.Column(db.Float)
+
+    auteur = db.relationship('Role')
 
     modifications = db.relationship('SuivisModifs', passive_deletes=True)
 
@@ -369,6 +399,8 @@ class SuivisModifs(db.Model):
     id_suivi = db.Column(db.Integer, primary_key=True, nullable=False, autoincrement=True)
     id_site = db.Column(db.Integer, db.ForeignKey('t_infos_base_site.id_site'))
     date_update = db.Column(db.DateTime)
-    user_update = db.Column(db.String)
+    user_update = db.Column(db.Integer, db.ForeignKey('t_roles.id_role', name='fk_suivi_infos_base_site_user_update'))
     ancien = db.Column(JSONB)
     nouveau = db.Column(JSONB)
+
+    auteur = db.relationship('Role')

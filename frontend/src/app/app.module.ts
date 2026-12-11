@@ -1,5 +1,5 @@
 import { CommonModule, registerLocaleData } from '@angular/common';
-import { HttpClientModule } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import localeFr from '@angular/common/locales/fr';
 import { LOCALE_ID, NgModule, provideZoneChangeDetection } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -46,9 +46,8 @@ import { fab } from '@fortawesome/free-brands-svg-icons';
 import { far } from '@fortawesome/free-regular-svg-icons';
 import { fas } from '@fortawesome/free-solid-svg-icons';
 import { AccessDeniedComponent } from './core/components/access-denied/access-denied.component';
-import { ForgotPasswordComponent } from './core/components/forgot-password/forgot-password.component';
-import { LoginComponent } from './core/components/login/login.component';
-import { LogoutComponent } from './core/components/logout/logout.component';
+import { apiTokenInterceptor } from './core/auth/api-token.interceptor';
+import { AuthCallbackComponent } from './core/components/auth-callback/auth-callback.component';
 import { NavHomeComponent } from './core/components/nav-home/nav-home.component';
 import { NotFoundComponent } from './core/components/not-found/not-found.component';
 import { CaptchaComponent } from './core/components/captcha/captcha.component';
@@ -79,13 +78,10 @@ registerLocaleData(localeFr, 'fr');
     AppRoutingModule,
     RouterModule,
     NavHomeComponent,
-    LoginComponent,
-    LogoutComponent,
-    ForgotPasswordComponent,
+    AuthCallbackComponent,
     NotFoundComponent,
     AccessDeniedComponent,
     FontAwesomeModule,
-    HttpClientModule,
     FormsModule,
     ReactiveFormsModule,
     MatInputModule,
@@ -121,6 +117,8 @@ registerLocaleData(localeFr, 'fr');
     // de changements et les vues restent vides. L'application n'utilise pas
     // encore les signaux, elle a donc besoin de la détection par zone.
     provideZoneChangeDetection(),
+    // Le jeton Keycloak n'est ajouté qu'aux appels vers l'API de SOCLE.
+    provideHttpClient(withInterceptors([apiTokenInterceptor])),
     { provide: MAT_DIALOG_DATA, useValue: {} },
     { provide: MatDialogRef, useValue: {} },
     { provide: MatPaginatorIntl, useValue: getFrenchPaginatorIntl() },

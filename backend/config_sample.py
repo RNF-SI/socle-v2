@@ -32,9 +32,21 @@ class Config :
     RADIS_API_URL = "https://radis.reserves-naturelles.org"  # sans slash final
     RADIS_API_KEY = ""
 
-    URL_USERSHUB = 'https://usershub.reserves-naturelles.org' # sans slash final
-    ID_APP = 11
-    CODE_APPLICATION = "SOCLE"
+    # --- Authentification Keycloak ---
+    # Les jetons du client public `socle-spa` sont validés localement (JWKS).
+    # Sans ces quatre clés, les routes protégées répondent 503 : elles ne
+    # s'ouvrent jamais faute de configuration.
+    KEYCLOAK_BASE_URL = "https://keycloak.reserves-naturelles.org"  # sans slash final
+    KEYCLOAK_REALM = "si-rnf"
+    KEYCLOAK_APP_CLIENT_ID = "socle-spa"
+    # Groupe dont les membres peuvent modifier toutes les réserves. Les autres
+    # n'ont de droit que sur les réserves de leurs groupes /reserves/<code>.
+    KEYCLOAK_GROUPE_ADMIN = "/applications/socle/admin"
+    # Compte de service (confidentiel, rôle realm-management « view-users »)
+    # qui lit l'attribut legacy_id_role d'un compte à sa première connexion,
+    # pour le rattacher à son id_role UsersHub. Inutile si un mapper place
+    # legacy_id_role dans le jeton ; sans l'un ni l'autre, une première
+    # connexion répond 503 plutôt que de créer un doublon.
+    KEYCLOAK_ADMIN_CLIENT_ID = "socle-admin"
+    KEYCLOAK_ADMIN_CLIENT_SECRET = ""
     API_ENDPOINT="http://127.0.0.1:5068" #correspond à l'endpoint de cette api même
-    COOKIE_EXPIRATION = 108000
-    COOKIE_AUTORENEW = True

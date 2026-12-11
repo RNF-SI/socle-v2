@@ -1,7 +1,6 @@
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AuthService } from 'src/app/core/auth/auth-service.service';
 import { Nomenclature, NomenclatureType } from 'src/app/models/nomenclature.model';
 import { PatrimoineGeologique } from 'src/app/models/patrimoine-geologique.model';
 import { Stratotype } from 'src/app/models/site.model';
@@ -76,8 +75,7 @@ export class QuestionnaireSimplifieComponent implements OnInit {
     private nomenclaturesService: NomenclaturesService,
     private siteService: SitesService,
     private router: Router,
-    private route: ActivatedRoute,
-    public authService: AuthService
+    private route: ActivatedRoute
   ) {
 
     this.tInfosBaseSiteForm = this.fb.group({
@@ -148,8 +146,7 @@ export class QuestionnaireSimplifieComponent implements OnInit {
       systemes: [],
       series: [],
       etages: [],
-      biblio: [],
-      user_update: [this.authService.getCurrentUser().nom_complet + " (" + this.authService.getCurrentUser().id_role + ")"]
+      biblio: []
     }, {
       validators: [
         this.validateStratotypeSelection,

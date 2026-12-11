@@ -1,5 +1,9 @@
 export const AppConfig = {
-    "ID_APPLICATION_GEONATURE": 11,
+    // Keycloak : client public `socle-spa`, Authorization Code + PKCE.
+    // Ses URI de retour doivent contenir <origine>/auth/callback.
+    "KEYCLOAK_URL": "https://keycloak.reserves-naturelles.org",
+    "KEYCLOAK_REALM": "si-rnf",
+    "KEYCLOAK_CLIENT_ID": "socle-spa",
     "API_ENDPOINT": "http://127.0.0.1:5068",
     "SEARCH_INPUT": true,
     "SEARCH_ITEMS_ROUTE": "/sites-simple-centroides",

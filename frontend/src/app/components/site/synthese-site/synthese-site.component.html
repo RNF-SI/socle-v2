@@ -27,7 +27,7 @@
 
   <div class="infos-maj" *ngIf="hasAccessToRn && site.infos_base.date_update">
     Dernière mise à jour effectuée le {{site.infos_base.date_update | date:'d MMMM y':'+0200':'fr' }} par
-    {{site.infos_base.user_update}}
+    {{site.infos_base.auteur}}
   </div>
 
   <div class="stats-container container">
